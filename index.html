@@ -61,13 +61,6 @@
     .status-badge.error { background: #fee2e2; color: #991b1b; }
     .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-    /* 안내 배너 (Vercel 외부 접속 시 API URL 설정) */
-    .api-banner {
-      background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;
-      padding: 12px 16px; margin-bottom: 20px; display: flex; flex-wrap: wrap;
-      justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: #1e40af;
-    }
-
     /* 요약 카드 */
     .stats-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -194,20 +187,13 @@
       </div>
       <div class="header-actions">
         <button id="bgmBtn" onclick="toggleBGM()" class="btn btn-bgm">🎵 플루트 BGM 재생</button>
-        <button onclick="openApiSetting()" class="btn">⚙️ 시트 API 연결</button>
         <button onclick="loadData()" class="btn">새로고침</button>
         <button onclick="exportCSV()" class="btn">CSV 내보내기</button>
         <button onclick="openModal()" class="btn btn-primary">+ 방문결과 입력</button>
       </div>
     </div>
 
-    <!-- Vercel / 외부 도메인 접속 안내 배너 -->
-    <div id="externalNotice" class="api-banner hidden">
-      <span>💡 <strong>외부 웹(Vercel/로컬) 환경:</strong> 실제 구글 시트와 연동하려면 상단의 <strong>[⚙️ 시트 API 연결]</strong> 버튼을 눌러 Apps Script 배포 URL을 등록해 주세요.</span>
-      <button onclick="openApiSetting()" class="btn btn-primary" style="padding:5px 10px; font-size:12px;">URL 등록하기</button>
-    </div>
-
-    <!-- 요약 카드 (점검 진행률 제외) -->
+    <!-- 요약 카드 -->
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-label">전체 대상자</div>
@@ -267,6 +253,7 @@
         <button onclick="closeModal()" class="close-btn">✕</button>
       </div>
       <input type="hidden" id="mRowIndex">
+      <input type="hidden" id="mTargetId">
       <div class="form-group form-row">
         <div>
           <label class="label">방문일자</label>
@@ -330,34 +317,17 @@
     </div>
   </div>
 
-  <!-- Apps Script 배포 URL 설정 모달 (Vercel 등 외부 배포용) -->
-  <div id="apiModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:440px;">
-      <div class="modal-header">
-        <h2 class="modal-title">구글 시트 API URL 연결</h2>
-        <button onclick="closeApiSetting()" class="close-btn">✕</button>
-      </div>
-      <p style="font-size:13px; color:#475569; margin-bottom:12px;">
-        Vercel 또는 GitHub Pages에서 구글 시트와 통신하려면, Google Apps Script에서 <strong>[배포 &gt; 새 배포 &gt; 웹 앱]</strong>으로 생성한 URL을 아래에 붙여넣으세요.
-      </p>
-      <div class="form-group">
-        <label class="label">Apps Script 웹 앱 URL (https://script.google.com/macros/s/.../exec)</label>
-        <input type="url" id="apiUrlInput" class="input" placeholder="https://script.google.com/macros/s/...">
-      </div>
-      <div style="display:flex; gap:8px;">
-        <button onclick="saveApiUrl()" class="btn btn-primary" style="flex:1; justify-content:center;">저장 및 연결</button>
-        <button onclick="clearApiUrl()" class="btn">초기화</button>
-      </div>
-    </div>
-  </div>
-
   <script>
     // ==========================================
     // 설정 영역
     // ==========================================
     const APP_PASSWORD = '0987'; // 접속 비밀번호
-    const DEFAULT_GAS_URL = '';  // 여기에 Apps Script 배포 URL을 미리 넣어두면 사용자가 별도 입력 없이 바로 연결됩니다.
     const SHITTYFLUTE_VIDEO_ID = 'X2WH8mHJnhM'; // My Heart Will Go On - Shittyflute 버전
+
+    // [Vercel 등 외부 호스팅용] Apps Script 배포 후 받은 웹 앱 URL(https://script.google.com/macros/s/.../exec)을
+    // 아래 따옴표 안에 넣어두면 외부 주소로 접속해도 누구나 자동 연결됩니다.
+    // (Apps Script 웹 앱 주소 자체로 접속할 때는 비워두어도 100% 자동 연결됩니다.)
+    const GAS_WEB_APP_URL = '';
 
     let ytPlayer = null;
     let isBgmPlaying = false;
@@ -411,13 +381,8 @@
       }
     }
 
-    // 실행 환경 판별 (Apps Script 내부 vs Vercel/외부 환경)
     function isGasInternal() {
       return (typeof google !== 'undefined' && google.script && google.script.run);
-    }
-
-    function getApiUrl() {
-      return localStorage.getItem('GAS_WEB_APP_URL') || DEFAULT_GAS_URL;
     }
 
     function checkPassword() {
@@ -431,12 +396,13 @@
       }
     }
 
-    // 데이터 불러오기 (Apps Script 내부 및 Vercel 외부 fetch 모두 지원)
+    // 데이터 자동 불러오기
     function loadData() {
       const statusEl = document.getElementById('connStatus');
-      statusEl.textContent = '불러오는 중...';
+      statusEl.textContent = '시트 연결 중...';
       statusEl.className = 'status-badge';
 
+      // 1. Google Apps Script 웹 앱으로 직접 접속한 경우 (별도 설정 없이 즉시 자동 연결)
       if (isGasInternal()) {
         google.script.run
           .withSuccessHandler(handleFetchSuccess)
@@ -445,30 +411,23 @@
         return;
       }
 
-      const apiUrl = getApiUrl();
-      if (!apiUrl) {
-        document.getElementById('externalNotice').classList.remove('hidden');
-        statusEl.textContent = '샘플 모드 (URL 미등록)';
-        statusEl.className = 'status-badge';
-        allTargets = [
-          { rowIndex: 2, name: '홍길동', info: '010-1234-5678 / 홍성읍 충서로 101', complaint: '화재감지기 경보음 민원', visitNeeded: true, lastVisit: '2026-12-01', result: '장비 전체 정상', note: '정기점검 완료' },
-          { rowIndex: 3, name: '김영희', info: '010-2345-6789 / 홍북읍 내포로 55', complaint: '', visitNeeded: true, lastVisit: '', result: '', note: '' },
-          { rowIndex: 4, name: '이철수', info: '010-3456-7890 / 광천읍 광천로 22', complaint: '', visitNeeded: false, lastVisit: '2026-12-18', result: '장비 전체 정상', note: '특이사항 없음' }
-        ];
-        updateStats();
-        renderTable();
+      // 2. Vercel 등 외부 웹에서 접속한 경우
+      if (GAS_WEB_APP_URL) {
+        fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'fetch' })
+        })
+        .then(res => res.text())
+        .then(handleFetchSuccess)
+        .catch(handleFetchError);
         return;
       }
 
-      document.getElementById('externalNotice').classList.add('hidden');
-      fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'fetch' })
-      })
-      .then(res => res.text())
-      .then(handleFetchSuccess)
-      .catch(handleFetchError);
+      statusEl.textContent = '연결 URL 필요';
+      statusEl.className = 'status-badge error';
+      document.getElementById('tableBody').innerHTML =
+        '<tr><td colspan="8" style="text-align:center; padding:40px; color:#e11d48;">Apps Script 배포 URL로 접속하거나, index.html의 GAS_WEB_APP_URL에 배포 주소를 입력해 주세요.</td></tr>';
     }
 
     function handleFetchSuccess(resStr) {
@@ -477,7 +436,7 @@
         const res = JSON.parse(resStr);
         if (res.ok) {
           allTargets = res.targets || [];
-          statusEl.textContent = `연결됨 (${res.sheetName})`;
+          statusEl.textContent = `자동 연결됨 (${res.sheetName})`;
           statusEl.className = 'status-badge connected';
           updateStats();
           renderTable();
@@ -487,7 +446,7 @@
           alert('오류: ' + res.error);
         }
       } catch (e) {
-        statusEl.textContent = '응답 파싱 오류';
+        statusEl.textContent = '응답 오류';
         statusEl.className = 'status-badge error';
       }
     }
@@ -578,6 +537,7 @@
     function openModal(target = null) {
       document.getElementById('mDate').value = new Date().toISOString().split('T')[0];
       document.getElementById('mRowIndex').value = target ? target.rowIndex : '';
+      document.getElementById('mTargetId').value = target ? (target.targetId || '') : '';
       document.getElementById('mName').value = target ? target.name : '';
       document.getElementById('mInfo').value = target ? target.info : '';
       document.getElementById('mNote').value = target ? target.note : '';
@@ -631,6 +591,7 @@
 
       const payload = {
         rowIndex: Number(document.getElementById('mRowIndex').value) || null,
+        targetId: document.getElementById('mTargetId').value.trim(),
         visitDate: document.getElementById('mDate').value,
         name: name,
         info: document.getElementById('mInfo').value.trim(),
@@ -671,54 +632,28 @@
         return;
       }
 
-      const apiUrl = getApiUrl();
-      if (!apiUrl) {
-        alert('현재 샘플 모드입니다. 실제 구글 시트에 저장하려면 상단 [⚙️ 시트 API 연결]에서 Apps Script 배포 URL을 먼저 등록해 주세요.');
-        btn.disabled = false;
-        btn.textContent = '구글 시트에 저장';
+      if (GAS_WEB_APP_URL) {
+        fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'save', payload: payload })
+        })
+        .then(res => res.text())
+        .then(onDone)
+        .catch(onErr);
         return;
       }
 
-      fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'save', payload: payload })
-      })
-      .then(res => res.text())
-      .then(onDone)
-      .catch(onErr);
-    }
-
-    // API URL 모달 제어
-    function openApiSetting() {
-      document.getElementById('apiUrlInput').value = getApiUrl();
-      document.getElementById('apiModal').classList.remove('hidden');
-    }
-    function closeApiSetting() {
-      document.getElementById('apiModal').classList.add('hidden');
-    }
-    function saveApiUrl() {
-      const url = document.getElementById('apiUrlInput').value.trim();
-      if (!url.startsWith('https://script.google.com/')) {
-        alert('올바른 Google Apps Script 웹 앱 URL(https://script.google.com/...)을 입력해 주세요.');
-        return;
-      }
-      localStorage.setItem('GAS_WEB_APP_URL', url);
-      closeApiSetting();
-      loadData();
-    }
-    function clearApiUrl() {
-      localStorage.removeItem('GAS_WEB_APP_URL');
-      document.getElementById('apiUrlInput').value = '';
-      closeApiSetting();
-      loadData();
+      alert('연결된 Apps Script URL이 없습니다.');
+      btn.disabled = false;
+      btn.textContent = '구글 시트에 저장';
     }
 
     function exportCSV() {
       if (allTargets.length === 0) return alert('내보낼 데이터가 없습니다.');
-      const headers = ['대상자명', '연락처/주소', '민원', '방문필요', '최근방문일', '점검결과', '조치내용'];
+      const headers = ['대상자ID', '대상자명', '연락처/주소', '민원', '방문필요', '최근방문일', '최근방문유형', '점검결과', '조치내용'];
       const rows = allTargets.map(t => [
-        t.name, t.info, t.complaint, t.visitNeeded ? 'O' : '', t.lastVisit, t.result, t.note
+        t.targetId, t.name, t.info, t.complaint, t.visitNeeded ? 'O' : '', t.lastVisit, t.visitType, t.result, t.note
       ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
 
       const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');

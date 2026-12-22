@@ -34,6 +34,7 @@ function getSS() {
   return ss;
 }
 
+// Apps Script 웹 앱 주소로 직접 접속 시 index.html 반환 (자동 시트 연동)
 function doGet(e) {
   return HtmlService.createHtmlOutputFromFile('index')
     .setTitle('응급안전안심 대상자 및 방문결과 관리')
@@ -41,6 +42,7 @@ function doGet(e) {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
 }
 
+// 외부(Vercel 등)에서 POST 요청 시 데이터 반환 및 저장
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
