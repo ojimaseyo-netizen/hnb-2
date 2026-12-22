@@ -1,6 +1,6 @@
-// [선택사항] Vercel 등 외부 도메인에서 연동할 때 시트를 찾을 수 있도록 스프레드시트 ID를 입력하세요.
-// 구글 시트 주소창의 /d/ 와 /edit 사이의 문자열을 복사해서 넣으세요.
-const SPREADSHEET_ID = '';
+// 스프레드시트 ID 및 대상자 명단 시트 GID 고정 설정
+const SPREADSHEET_ID = '1rcT1eWWUlUo5auE93mUYA7u-RSEim061k6b_R3L35rY';
+const TARGET_SHEET_GID = 330846958;
 
 // 고정된 시트 열 순서 (0부터 시작)
 // A:대상자ID(0), B:대상자명(1), C:연락처(2), D:주소(3), E:민원(4),
@@ -29,7 +29,7 @@ function getSS() {
   }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) {
-    throw new Error('연결된 스프레드시트를 찾을 수 없습니다. Code.gs 상단의 SPREADSHEET_ID 변수에 시트 ID를 입력해 주세요.');
+    throw new Error('연결된 스프레드시트를 찾을 수 없습니다.');
   }
   return ss;
 }
@@ -62,21 +62,29 @@ function doPost(e) {
 
 function getMainSheet() {
   const ss = getSS();
-  let sheet = ss.getSheetByName('대상자명단');
-  if (!sheet) {
-    const sheets = ss.getSheets();
-    for (let i = 0; i < sheets.length; i++) {
-      if (sheets[i].getName() !== '방문기록' && sheets[i].getLastRow() > 0) {
-        return sheets[i];
-      }
+  const sheets = ss.getSheets();
+
+  // 1순위: URL의 gid(330846958)와 일치하는 탭을 정확히 찾음
+  for (let i = 0; i < sheets.length; i++) {
+    if (sheets[i].getSheetId() === TARGET_SHEET_GID) {
+      return sheets[i];
     }
-    sheet = ss.insertSheet('대상자명단');
-    sheet.appendRow(SHEET_HEADERS);
-    sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setFontWeight('bold').setBackground('#f1f5f9');
-    sheet.appendRow(['T001', '홍길동', '010-1234-5678', '홍성읍 충서로 101', '화재감지기 경보음 민원', '2026-12-01', '정기점검', '장비 전체 정상', '정기점검 완료', 'O']);
-    sheet.appendRow(['T002', '김영희', '010-2345-6789', '홍북읍 내포로 55', '', '', '', '', '', 'O']);
-    sheet.appendRow(['T003', '이철수', '010-3456-7890', '광천읍 광천로 22', '', '2026-12-18', '정기점검', '장비 전체 정상', '특이사항 없음', '']);
   }
+
+  // 2순위: '대상자명단' 이름의 탭 검색
+  let sheet = ss.getSheetByName('대상자명단');
+  if (sheet) return sheet;
+
+  // 3순위: '방문기록'이 아닌 첫 번째 탭 반환
+  for (let i = 0; i < sheets.length; i++) {
+    if (sheets[i].getName() !== '방문기록' && sheets[i].getLastRow() > 0) {
+      return sheets[i];
+    }
+  }
+
+  sheet = ss.insertSheet('대상자명단');
+  sheet.appendRow(SHEET_HEADERS);
+  sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setFontWeight('bold').setBackground('#f1f5f9');
   return sheet;
 }
 
@@ -133,7 +141,7 @@ function fetchAppData() {
       });
     }
 
-    // 주소 기준 가나다순 정렬 (주소가 비어있으면 뒤로 배치, 주소가 같으면 대상자명 가나다순)
+    // 주소 기준 가나다순 정렬 (주소가 같거나 비어있으면 대상자명 가나다순)
     targets.sort(function(a, b) {
       const addrA = (a.address || '').trim();
       const addrB = (b.address || '').trim();
@@ -156,7 +164,6 @@ function saveAppRecord(payloadJson) {
     const sheet = getMainSheet();
     const data = sheet.getDataRange().getDisplayValues();
 
-    // 헤더가 없으면 1행에 생성
     if (data.length === 0) {
       sheet.appendRow(SHEET_HEADERS);
       sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setFontWeight('bold').setBackground('#f1f5f9');
@@ -186,7 +193,6 @@ function saveAppRecord(payloadJson) {
       sheet.getRange(targetRow, COL.NOTE + 1).setValue(payload.note);
       sheet.getRange(targetRow, COL.VISIT_NEEDED + 1).setValue(payload.visitNeeded ? 'O' : '');
     } else {
-      // 신규 대상자 추가 시
       const parts = String(payload.info || '').split('/');
       const phone = (parts[0] || '').trim();
       const addr = (parts.slice(1).join('/') || '').trim();
