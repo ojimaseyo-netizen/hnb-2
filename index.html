@@ -319,15 +319,11 @@
 
   <script>
     // ==========================================
-    // 설정 영역
+    // 설정 영역 (배포 URL 및 비밀번호 고정 완료)
     // ==========================================
-    const APP_PASSWORD = '0987'; // 접속 비밀번호
-    const SHITTYFLUTE_VIDEO_ID = 'X2WH8mHJnhM'; // My Heart Will Go On - Shittyflute 버전
-
-    // [Vercel 등 외부 호스팅용] Apps Script 배포 후 받은 웹 앱 URL(https://script.google.com/macros/s/.../exec)을
-    // 아래 따옴표 안에 넣어두면 외부 주소로 접속해도 누구나 자동 연결됩니다.
-    // (Apps Script 웹 앱 주소 자체로 접속할 때는 비워두어도 100% 자동 연결됩니다.)
-    const GAS_WEB_APP_URL = '';
+    const APP_PASSWORD = '0987';
+    const SHITTYFLUTE_VIDEO_ID = 'X2WH8mHJnhM';
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwJVOmsY5XlMCyD0SHLLz5q6RNllOjmdp6fSt7xXuWCNvGgJj0tPzuLYXBbornLAHtKyA/exec';
 
     let ytPlayer = null;
     let isBgmPlaying = false;
@@ -402,7 +398,6 @@
       statusEl.textContent = '시트 연결 중...';
       statusEl.className = 'status-badge';
 
-      // 1. Google Apps Script 웹 앱으로 직접 접속한 경우 (별도 설정 없이 즉시 자동 연결)
       if (isGasInternal()) {
         google.script.run
           .withSuccessHandler(handleFetchSuccess)
@@ -411,23 +406,14 @@
         return;
       }
 
-      // 2. Vercel 등 외부 웹에서 접속한 경우
-      if (GAS_WEB_APP_URL) {
-        fetch(GAS_WEB_APP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'fetch' })
-        })
-        .then(res => res.text())
-        .then(handleFetchSuccess)
-        .catch(handleFetchError);
-        return;
-      }
-
-      statusEl.textContent = '연결 URL 필요';
-      statusEl.className = 'status-badge error';
-      document.getElementById('tableBody').innerHTML =
-        '<tr><td colspan="8" style="text-align:center; padding:40px; color:#e11d48;">Apps Script 배포 URL로 접속하거나, index.html의 GAS_WEB_APP_URL에 배포 주소를 입력해 주세요.</td></tr>';
+      fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'fetch' })
+      })
+      .then(res => res.text())
+      .then(handleFetchSuccess)
+      .catch(handleFetchError);
     }
 
     function handleFetchSuccess(resStr) {
@@ -632,21 +618,14 @@
         return;
       }
 
-      if (GAS_WEB_APP_URL) {
-        fetch(GAS_WEB_APP_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'save', payload: payload })
-        })
-        .then(res => res.text())
-        .then(onDone)
-        .catch(onErr);
-        return;
-      }
-
-      alert('연결된 Apps Script URL이 없습니다.');
-      btn.disabled = false;
-      btn.textContent = '구글 시트에 저장';
+      fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'save', payload: payload })
+      })
+      .then(res => res.text())
+      .then(onDone)
+      .catch(onErr);
     }
 
     function exportCSV() {
